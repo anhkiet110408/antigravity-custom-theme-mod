@@ -235,6 +235,46 @@ window.__AGY_LAZY_BOOT__ = function(ctx, forceReplay = false) {
       #agy-boot-overlay .agy-eq-bars span:nth-child(2) { animation-delay: 0.2s; }
       #agy-boot-overlay .agy-eq-bars span:nth-child(3) { animation-delay: 0.4s; }
       @keyframes agyEqPulse { from { height: 3px; opacity: 0.45; } to { height: 11px; opacity: 1; } }
+
+      /* Bomb-style explosion (Reze theme): flash + shockwave + embers + screen shake */
+      .agy-boom-layer { position: fixed; inset: 0; z-index: 2147483002; pointer-events: none; overflow: hidden; }
+      .agy-boom-flash {
+        position: absolute; inset: 0; opacity: 0;
+        background: radial-gradient(circle at var(--bx) var(--by), #ffffff 0%, #ffe3a3 14%, #ff9a2e 38%, rgba(255,72,0,0.55) 62%, transparent 85%);
+        animation: agyBoomFlash var(--bd) cubic-bezier(0.16,1,0.3,1) forwards;
+      }
+      @keyframes agyBoomFlash { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: 0; } }
+      .agy-boom-ring {
+        position: absolute; left: var(--bx); top: var(--by); width: 40px; height: 40px; margin: -20px 0 0 -20px;
+        border-radius: 50%; border: 5px solid rgba(255,214,140,0.95);
+        box-shadow: 0 0 36px 10px rgba(255,140,40,0.7), inset 0 0 28px rgba(255,200,120,0.6);
+        opacity: 0; animation: agyBoomRing var(--bd) cubic-bezier(0.1,0.7,0.2,1) forwards; animation-delay: var(--rd, 0ms);
+      }
+      @keyframes agyBoomRing { 0% { transform: scale(0.2); opacity: 0.95; } 100% { transform: scale(var(--rs, 60)); opacity: 0; border-width: 1px; } }
+      .agy-boom-ember {
+        position: absolute; left: var(--bx); top: var(--by); width: var(--sz); height: var(--sz); border-radius: 50%;
+        background: radial-gradient(circle, #fff6d6 0%, #ffb347 45%, #ff5a1f 100%);
+        box-shadow: 0 0 8px 2px rgba(255,140,40,0.85);
+        opacity: 0; animation: agyBoomEmber var(--ed) cubic-bezier(0.1,0.8,0.3,1) forwards;
+      }
+      @keyframes agyBoomEmber {
+        0% { transform: translate(0,0) scale(1); opacity: 1; }
+        100% { transform: translate(var(--dx), var(--dy)) scale(0.1); opacity: 0; }
+      }
+      #agy-boot-overlay.agy-shake-big { animation: agyShakeBig 0.7s cubic-bezier(0.36,0.07,0.19,0.97) both; }
+      #agy-boot-overlay.agy-shake-small { animation: agyShakeSmall 0.45s cubic-bezier(0.36,0.07,0.19,0.97) both; }
+      @keyframes agyShakeBig {
+        10%, 90% { transform: translate(-3px, 2px); } 20%, 80% { transform: translate(7px, -5px); }
+        30%, 50%, 70% { transform: translate(-11px, 6px); } 40%, 60% { transform: translate(11px, -7px); }
+      }
+      @keyframes agyShakeSmall {
+        20% { transform: translate(-4px, 2px); } 40% { transform: translate(5px, -3px); }
+        60% { transform: translate(-3px, 2px); } 80% { transform: translate(2px, -1px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .agy-boom-ember, .agy-boom-ring { display: none; }
+        #agy-boot-overlay.agy-shake-big, #agy-boot-overlay.agy-shake-small { animation: none; }
+      }
     `;
     document.head.appendChild(bootStyle);
 
@@ -392,6 +432,40 @@ window.__AGY_LAZY_BOOT__ = function(ctx, forceReplay = false) {
     let currentStage = 0;
     let bootActx = null;
     const bootStartMs = performance.now();
+
+    // Reze theme: bomb-devil style explosion on identity confirm / color fill; everything else stays calm.
+    const explosive = /reze/i.test(String(st.themeName || ''));
+    function triggerExplosion(power = 1, originX = 50, originY = 50) {
+      if (!explosive || !overlay.isConnected) return;
+      const dur = power > 1 ? 1300 : 950;
+      const layer = document.createElement('div');
+      layer.className = 'agy-boom-layer';
+      layer.style.cssText = `--bx:${originX}%;--by:${originY}%;--bd:${dur}ms;`;
+      let html = '<div class="agy-boom-flash"></div>';
+      const rings = power > 1 ? 3 : 2;
+      for (let r = 0; r < rings; r++) {
+        html += `<div class="agy-boom-ring" style="--rd:${r * 120}ms;--rs:${(power > 1 ? 70 : 46) - r * 8}"></div>`;
+      }
+      const count = power > 1 ? 56 : 30;
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = (power > 1 ? 260 : 160) + Math.random() * (power > 1 ? 520 : 300);
+        const sz = 3 + Math.random() * 6;
+        const ed = Math.round(dur * (0.6 + Math.random() * 0.5));
+        html += `<i class="agy-boom-ember" style="--dx:${Math.round(Math.cos(ang) * dist)}px;--dy:${Math.round(Math.sin(ang) * dist)}px;--sz:${sz.toFixed(1)}px;--ed:${ed}ms"></i>`;
+      }
+      layer.innerHTML = html;
+      document.body.appendChild(layer);
+      const shakeCls = power > 1 ? 'agy-shake-big' : 'agy-shake-small';
+      overlay.classList.remove('agy-shake-big', 'agy-shake-small');
+      void overlay.offsetWidth;
+      overlay.classList.add(shakeCls);
+      window.__AGY_BOOT_TIMERS__.push(setTimeout(() => {
+        overlay.classList.remove(shakeCls);
+        layer.remove();
+      }, dur + 300));
+      try { playClickSfx(90, 0.35, 0.12); } catch (e) { /* audio optional */ }
+    }
 
     function playClickSfx(freq = 640, dur = 0.06, vol = 0.045) {
       try {
@@ -552,6 +626,7 @@ window.__AGY_LAZY_BOOT__ = function(ctx, forceReplay = false) {
         startHexStream(true);
         void colorFillImg.offsetWidth;
         colorFillImg.classList.add('filled');
+        triggerExplosion(1, 50, 45);
         playClickSfx(620, 0.05, 0.04);
 
         window.__AGY_BOOT_TIMERS__.push(setTimeout(() => iconOutlineSvg.classList.add('fade-stroke'), 520));
@@ -618,6 +693,7 @@ window.__AGY_LAZY_BOOT__ = function(ctx, forceReplay = false) {
       playClickSfx(820, 0.06, 0.05);
       playTawaVoice(2);
       const st2 = document.getElementById('agy-stage-2');
+      triggerExplosion(2, 50, 58);
       window.__AGY_BOOT_TIMERS__.push(setTimeout(() => st2 && st2.classList.add('wipe-out'), 240));
       window.__AGY_BOOT_TIMERS__.push(setTimeout(() => runAutoSequenceAfterConfirm(), 580));
     });
